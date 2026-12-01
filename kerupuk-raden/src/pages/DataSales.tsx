@@ -1,7 +1,6 @@
-
 import { useEffect, useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
-import { Pencil, UserPlus, UserCheck, UserX } from "lucide-react";
+import { Pencil, UserPlus, UserCheck, UserX, Trash2 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
 type Sales = {
@@ -33,6 +32,7 @@ export default function DataSales() {
     const { data, error: fetchError } = await supabase
       .from("sales")
       .select("id, nama_sales, no_hp, alamat, status")
+      .is("deleted_at", null)
       .order("nama_sales", { ascending: true });
 
     if (fetchError) {
@@ -176,6 +176,42 @@ export default function DataSales() {
     } catch (err) {
       setError(
         "Gagal mengubah status: " +
+          (err instanceof Error
+            ? err.message
+            : (err as { message?: string })?.message ?? "Terjadi kesalahan")
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function hapusSales(item: Sales) {
+    if (saving || showForm) return;
+    if (item.status) {
+      setSuccess("");
+      setError("Nonaktifkan sales terlebih dahulu sebelum menghapus.");
+      return;
+    }
+
+    const konfirmasi = window.confirm(
+      `Apakah kamu yakin ingin menghapus sales ${item.nama_sales}? Sales akan dihapus dari daftar, tetapi riwayat transaksi tetap tersimpan.`
+    );
+    if (!konfirmasi) return;
+
+    setSaving(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      const { error: deleteError } = await supabase.rpc("hapus_sales", {
+        p_sales_id: item.id,
+      });
+      if (deleteError) throw deleteError;
+      setSuccess("Data sales berhasil dihapus!");
+      await ambilSales();
+    } catch (err) {
+      setError(
+        "Gagal menghapus sales: " +
           (err instanceof Error
             ? err.message
             : (err as { message?: string })?.message ?? "Terjadi kesalahan")
@@ -389,6 +425,17 @@ export default function DataSales() {
                             ? "Nonaktifkan"
                             : "Aktifkan"}
                         </button>
+
+                        <button
+                          type="button"
+                          onClick={() => hapusSales(item)}
+                          disabled={saving || showForm || item.status}
+                          title={item.status ? "Nonaktifkan sales terlebih dahulu" : "Hapus sales"}
+                          style={styles.deleteButton}
+                        >
+                          <Trash2 size={15} />
+                          Hapus
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -526,6 +573,19 @@ const styles: Record<string, CSSProperties> = {
     alignItems: "center",
     gap: 6,
     padding: "8px 12px",
+    border: "none",
+    borderRadius: 8,
+    fontWeight: 600,
+    cursor: "pointer",
+  },
+
+  deleteButton: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
+    padding: "8px 12px",
+    backgroundColor: "#fee2e2",
+    color: "#b42318",
     border: "none",
     borderRadius: 8,
     fontWeight: 600,

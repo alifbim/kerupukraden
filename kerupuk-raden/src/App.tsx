@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
@@ -7,6 +6,9 @@ import Sidebar, { type PageName } from "./components/Sidebar";
 import DataKerupuk from "./pages/DataKerupuk";
 import DataSales from "./pages/DataSales";
 import Pengambilan from "./pages/Pengambilan";
+import Pengembalian from "./pages/Pengembalian";
+import Laporan from "./pages/Laporan";
+import Dashboard from "./pages/Dashboard";
 
 function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -192,30 +194,26 @@ function App() {
         </div>
 
         {activePage === "Dashboard" ? (
-          <div style={styles.welcomeCard}>
-            <h2>Selamat Datang!</h2>
-
-            <p>
-              Kelola data kerupuk, sales, pengambilan,
-              pengembalian, dan laporan melalui menu
-              di sebelah kiri.
-            </p>
-
-            <p style={styles.emailText}>
-              Login sebagai: {session.user.email}
-            </p>
-          </div>
+          <Dashboard />
         ) : activePage === "Data Kerupuk" ? (
           <div style={styles.welcomeCard}>
             <DataKerupuk />
           </div>
         ) : activePage === "Data Sales" ? (
           <div style={styles.welcomeCard}>
-          <DataSales />
-          </div>   
-      ) : activePage === "Pengambilan" ? (
+            <DataSales />
+          </div>
+        ) : activePage === "Pengambilan" ? (
           <div style={styles.welcomeCard}>
-          <Pengambilan />
+            <Pengambilan />
+          </div>
+        ) : activePage === "Pengembalian" ? (
+          <div style={styles.welcomeCard}>
+            <Pengembalian />
+          </div>
+        ) : activePage === "Laporan" ? (
+          <div style={styles.welcomeCard}>
+            <Laporan />
           </div>
         ) : (
           <div style={styles.welcomeCard}>

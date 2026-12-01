@@ -1,7 +1,6 @@
-
 import { useEffect, useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
-import { Package, Wallet, Pencil, Plus } from "lucide-react";
+import { Package, Wallet, Pencil, Plus, ArrowLeft, History } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
 type Kerupuk = {
@@ -72,7 +71,7 @@ export default function DataKerupuk() {
   const [tanggal, setTanggal] = useState(tanggalHariIni());
   const [catatan, setCatatan] = useState("");
 
-  const [showHargaForm, setShowHargaForm] = useState(false);
+  const [mode, setMode] = useState<"utama" | "stok" | "harga" | "riwayatStok" | "riwayatHarga">("utama");
   const [hargaBaru, setHargaBaru] = useState("");
   const [catatanHarga, setCatatanHarga] = useState("");
 
@@ -133,6 +132,31 @@ export default function DataKerupuk() {
     void ambilData();
   }, []);
 
+  const jumlahAngkaInput = Number(jumlah);
+  const jumlahValid = /^\d+$/.test(jumlah.trim()) &&
+    Number.isSafeInteger(jumlahAngkaInput) && jumlahAngkaInput > 0 &&
+    jumlahAngkaInput <= 2147483647 - (kerupuk?.stok_gudang ?? 0);
+  const hargaAngkaInput = Number(hargaBaru);
+  const hargaValid = /^\d+(\.\d{1,2})?$/.test(hargaBaru.trim()) &&
+    Number.isFinite(hargaAngkaInput) && hargaAngkaInput > 0 &&
+    hargaAngkaInput <= 9999999999.99;
+
+  function kembali() {
+    setMode("utama");
+    setError("");
+    setJumlah("");
+    setTanggal(tanggalHariIni());
+    setCatatan("");
+    setHargaBaru("");
+    setCatatanHarga("");
+  }
+
+  function bukaFormStok() {
+    kembali();
+    setSuccess("");
+    setMode("stok");
+  }
+
   async function tambahStok(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -143,8 +167,8 @@ export default function DataKerupuk() {
 
     const jumlahAngka = Number(jumlah);
 
-    if (!Number.isInteger(jumlahAngka) || jumlahAngka <= 0) {
-      setError("Jumlah stok harus bilangan bulat positif.");
+    if (!jumlahValid) {
+      setError("Jumlah stok harus bilangan bulat positif dan tidak melebihi kapasitas angka database.");
       return;
     }
 
@@ -171,6 +195,7 @@ export default function DataKerupuk() {
       setTanggal(tanggalHariIni());
       setCatatan("");
 
+      setMode("utama");
       setSuccess("Stok kerupuk berhasil ditambahkan!");
 
       await ambilData();
@@ -192,14 +217,7 @@ export default function DataKerupuk() {
     setCatatanHarga("");
     setError("");
     setSuccess("");
-    setShowHargaForm(true);
-  }
-
-  function batalUbahHarga() {
-    setShowHargaForm(false);
-    setHargaBaru("");
-    setCatatanHarga("");
-    setError("");
+    setMode("harga");
   }
 
   async function ubahHarga(event: FormEvent<HTMLFormElement>) {
@@ -250,7 +268,7 @@ export default function DataKerupuk() {
 
       if (rpcError) throw rpcError;
 
-      setShowHargaForm(false);
+      setMode("utama");
       setHargaBaru("");
       setCatatanHarga("");
 
@@ -300,6 +318,13 @@ export default function DataKerupuk() {
       {error && <p style={styles.error}>{error}</p>}
       {success && <p style={styles.success}>{success}</p>}
 
+      {mode !== "utama" && (
+        <button type="button" style={{ ...styles.cancelButton, marginBottom: 18 }}
+          onClick={kembali} disabled={saving}>
+          <ArrowLeft size={16} /> Kembali
+        </button>
+      )}
+      {mode === "utama" && (<>
       {/* Ringkasan stok dan harga */}
       <div style={styles.summary}>
         <div style={styles.summaryCard}>
@@ -311,6 +336,10 @@ export default function DataKerupuk() {
             {kerupuk.stok_gudang.toLocaleString("id-ID")}{" "}
             {kerupuk.satuan}
           </h2>
+          <button type="button" style={{ ...styles.button, marginTop: 16 }}
+            onClick={bukaFormStok} disabled={saving}>
+            <Plus size={16} /> Tambah Stok
+          </button>
         </div>
 
         <div style={styles.summaryCard}>
@@ -331,7 +360,7 @@ export default function DataKerupuk() {
               marginTop: 16,
             }}
             onClick={bukaFormHarga}
-            disabled={saving || showHargaForm}
+            disabled={saving}
           >
             <Pencil size={16} />
             Ubah Harga Kulakan
@@ -339,8 +368,13 @@ export default function DataKerupuk() {
         </div>
       </div>
 
+      <div style={styles.actions}>
+        <button type="button" style={styles.cancelButton} onClick={() => { setError(""); setSuccess(""); setMode("riwayatStok"); }}><History size={16} /> Riwayat Penambahan Stok</button>
+        <button type="button" style={styles.cancelButton} onClick={() => { setError(""); setSuccess(""); setMode("riwayatHarga"); }}><History size={16} /> Riwayat Perubahan Harga</button>
+      </div>
+      </>)}
       {/* Form perubahan harga */}
-      {showHargaForm && (
+      {mode === "harga" && (
         <form onSubmit={ubahHarga} style={styles.form}>
           <h3 style={{ marginTop: 0 }}>
             Ubah Harga Kulakan
@@ -365,13 +399,11 @@ export default function DataKerupuk() {
               Harga Kulakan Baru (Rp)
 
               <input
-                type="number"
-                min={0.01}
-                max={9999999999.99}
-                step={0.01}
+                type="text"
+                inputMode="decimal"
                 value={hargaBaru}
                 onChange={(e) => setHargaBaru(e.target.value)}
-                placeholder="Masukkan harga baru"
+                placeholder="Contoh: 4500"
                 style={styles.input}
                 disabled={saving}
                 required
@@ -392,6 +424,7 @@ export default function DataKerupuk() {
             />
           </label>
 
+          {hargaBaru !== "" && !hargaValid && <p style={styles.error}>Masukkan harga positif tanpa pemisah ribuan. Gunakan titik untuk desimal, maksimal dua angka.</p>}
           <div style={styles.info}>
             Perubahan harga berlaku untuk seluruh sales pada
             pengambilan baru. Transaksi pengambilan sebelumnya
@@ -402,7 +435,7 @@ export default function DataKerupuk() {
             <button
               type="submit"
               style={styles.button}
-              disabled={saving}
+              disabled={saving || !hargaValid || hargaAngkaInput === Number(kerupuk.harga_jual)}
             >
               {saving ? "Menyimpan..." : "Simpan Harga"}
             </button>
@@ -410,7 +443,7 @@ export default function DataKerupuk() {
             <button
               type="button"
               style={styles.cancelButton}
-              onClick={batalUbahHarga}
+              onClick={kembali}
               disabled={saving}
             >
               Batal
@@ -420,6 +453,7 @@ export default function DataKerupuk() {
       )}
 
       {/* Form penambahan stok */}
+      {mode === "stok" && (
       <form onSubmit={tambahStok} style={styles.form}>
         <h3 style={{ marginTop: 0 }}>Tambah Stok Kerupuk</h3>
 
@@ -428,9 +462,8 @@ export default function DataKerupuk() {
             Jumlah Stok Masuk ({kerupuk.satuan})
 
             <input
-              type="number"
-              min={1}
-              step={1}
+              type="text"
+              inputMode="numeric"
               value={jumlah}
               onChange={(e) => setJumlah(e.target.value)}
               placeholder="Masukkan jumlah stok"
@@ -467,20 +500,24 @@ export default function DataKerupuk() {
           />
         </label>
 
+        {jumlah !== "" && !jumlahValid && <p style={styles.error}>Masukkan jumlah bulat positif dalam batas kapasitas database.</p>}
+        {jumlahValid && <p style={styles.info}>Perkiraan stok setelah penambahan: {(kerupuk.stok_gudang + jumlahAngkaInput).toLocaleString("id-ID")} {kerupuk.satuan}</p>}
         <button
           type="submit"
           style={{
             ...styles.button,
             alignSelf: "flex-start",
           }}
-          disabled={saving}
+          disabled={saving || !jumlahValid || !tanggal}
         >
           <Plus size={18} />
 
           {saving ? "Menyimpan..." : "Tambah Stok"}
         </button>
       </form>
+      )}
 
+      {mode === "riwayatStok" && (<>
       {/* Riwayat penambahan stok */}
       <h3>Riwayat Penambahan Stok</h3>
 
@@ -527,6 +564,8 @@ export default function DataKerupuk() {
         </table>
       </div>
 
+      </>)}
+      {mode === "riwayatHarga" && (<>
       {/* Riwayat perubahan harga */}
       <h3>Riwayat Perubahan Harga Kulakan</h3>
 
@@ -595,6 +634,7 @@ export default function DataKerupuk() {
           </tbody>
         </table>
       </div>
+      </>)}
     </div>
   );
 }
@@ -677,6 +717,9 @@ const styles: Record<string, CSSProperties> = {
   },
 
   cancelButton: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 8,
     padding: "12px 18px",
     backgroundColor: "#e5e7eb",
     color: "#374151",

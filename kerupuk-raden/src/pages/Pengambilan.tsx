@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
 import { Package, Truck, Wallet } from "lucide-react";
@@ -115,11 +114,11 @@ export default function Pengambilan() {
   const hargaKulakan = Number(kerupuk?.harga_jual ?? 0);
 
   const jumlahValid =
-    Number.isInteger(jumlahAngka) && jumlahAngka > 0;
+     /^\d+$/.test(jumlah) &&
+    Number.isSafeInteger(jumlahAngka) && jumlahAngka > 0 &&
+    jumlahAngka <= 2147483647;
 
-  const totalNilai = jumlahValid
-    ? jumlahAngka * hargaKulakan
-    : 0;
+  const totalNilai = jumlahValid ? jumlahAngka * hargaKulakan : 0;
 
   const stokCukup =
     kerupuk !== null &&
@@ -156,21 +155,36 @@ export default function Pengambilan() {
       return;
     }
 
-    const konfirmasi = window.confirm(
-      `Simpan pengambilan sebanyak ${jumlahAngka} pcs? Stok gudang akan otomatis berkurang.`
-    );
-
-    if (!konfirmasi) return;
-
+    const jumlahDikirim = jumlahAngka;
     setSaving(true);
 
     try {
+      const { data: terbaru, error: cekError } = await supabase
+        .from("kerupuk")
+        .select("id, nama_kerupuk, stok_gudang, harga_jual")
+        .eq("id", kerupuk.id)
+        .single();
+
+      if (cekError) throw cekError;
+      setKerupuk(terbaru);
+
+      if (jumlahDikirim > terbaru.stok_gudang) {
+        setError(`Stok tidak mencukupi. Maksimal ${terbaru.stok_gudang} pcs.`);
+        return;
+      }
+
+      if (!window.confirm(
+        `Simpan pengambilan ${jumlahDikirim} pcs?\n` +
+        `Harga saat ini: ${rupiah(terbaru.harga_jual)}/pcs.\n` +
+        `Perkiraan total: ${rupiah(jumlahDikirim * terbaru.harga_jual)}`
+      )) return;
+
       const { error: rpcError } = await supabase.rpc(
         "buat_pengambilan",
         {
           p_sales_id: salesId,
           p_tanggal: tanggal,
-          p_jumlah: jumlahAngka,
+          p_jumlah: jumlahDikirim,
           p_catatan: catatan.trim() || null,
         }
       );
@@ -331,17 +345,25 @@ export default function Pengambilan() {
                 Jumlah Pengambilan (pcs)
 
                 <input
-                  type="number"
-                  min={1}
-                  step={1}
-                  max={kerupuk?.stok_gudang}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  aria-invalid={jumlah !== "" && !stokCukup}
+                  aria-describedby="validasi-jumlah"
                   value={jumlah}
                   onChange={(e) => setJumlah(e.target.value)}
                   placeholder="Masukkan jumlah kerupuk"
-                  style={styles.input}
+                  style={{ ...styles.input, borderColor: jumlah !== "" && !stokCukup ? "#b42318" : "#d7e2da" }}
                   disabled={saving}
                   required
                 />
+                <small id="validasi-jumlah" style={{ color: jumlah !== "" && !stokCukup ? "#b42318" : "#6b7d75" }}>
+                  {jumlah !== "" && !jumlahValid
+                    ? "Masukkan bilangan bulat positif tanpa titik atau koma."
+                    : jumlah !== "" && !stokCukup
+                    ? `Stok tidak mencukupi. Maksimal ${kerupuk?.stok_gudang ?? 0} pcs.`
+                    : `Stok tersedia: ${kerupuk?.stok_gudang ?? 0} pcs.`}
+                </small>
               </label>
 
               <label style={styles.label}>
@@ -378,7 +400,7 @@ export default function Pengambilan() {
                   Total Nilai Kerupuk Dibawa
                 </p>
                 <h2 style={styles.summaryNumber}>
-                  {rupiah(totalNilai)}
+                  {stokCukup ? rupiah(totalNilai) : "-"}
                 </h2>
               </div>
 
@@ -394,22 +416,14 @@ export default function Pengambilan() {
               </div>
             </div>
 
-            {jumlah !== "" &&
-              jumlahValid &&
-              !stokCukup && (
-                <p style={styles.error}>
-                  Jumlah pengambilan melebihi stok gudang.
-                </p>
-              )}
-
             <button
               type="submit"
               style={{
                 ...styles.button,
                 opacity:
-                  saving || !stokCukup || !salesId ? 0.6 : 1,
+                  saving || !stokCukup || !salesId || !tanggal ? 0.6 : 1,
               }}
-              disabled={saving || !stokCukup || !salesId}
+              disabled={saving || !stokCukup || !salesId || !tanggal}
             >
               {saving
                 ? "Menyimpan..."
